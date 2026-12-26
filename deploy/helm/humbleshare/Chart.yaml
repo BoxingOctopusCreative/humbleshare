@@ -1,0 +1,11 @@
+apiVersion: v2
+name: humbleshare
+description: Share spare Steam keys and Humble gift links with a small group of friends
+type: application
+home: https://humbleshare.com
+sources:
+  - https://github.com/BoxingOctopusCreative/humbleshare
+# The release workflow sets both versions on the chart it publishes. appVersion
+# is the image tag, which starts with a v.
+version: 0.1.0
+appVersion: "v1.3.3"

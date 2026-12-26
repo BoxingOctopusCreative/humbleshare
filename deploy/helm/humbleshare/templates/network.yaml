@@ -1,0 +1,67 @@
+{{- $fullname := include "humbleshare.fullname" . }}
+{{- range $component := list "api" "web" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}-{{ $component }}
+  labels:
+    {{- include "humbleshare.labels" (list $ $component) | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "humbleshare.selectorLabels" (list $ $component) | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+{{- end }}
+{{- if .Values.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "humbleshare.labels" (list . "web") | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.ingress.tls }}
+  tls:
+    - hosts:
+        - {{ .Values.host }}
+      secretName: {{ $fullname }}-tls
+  {{- end }}
+  rules:
+    - host: {{ .Values.host }}
+      http:
+        paths:
+          # OAuth callbacks come straight to the API. The web app serves the
+          # rest, including its own routes under /api.
+          - path: /api/v1
+            pathType: Prefix
+            backend: &api
+              service:
+                name: {{ $fullname }}-api
+                port:
+                  name: http
+          - path: /webhooks
+            pathType: Prefix
+            backend: *api
+          - path: /health
+            pathType: Exact
+            backend: *api
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $fullname }}-web
+                port:
+                  name: http
+{{- end }}

@@ -1,0 +1,5 @@
+Open https://{{ .Values.host }} after the pods are Ready.
+{{- if not .Values.api.envFrom }}
+
+api.envFrom is empty, so the API won't start unless api.env sets its database.
+{{- end }}

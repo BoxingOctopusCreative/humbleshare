@@ -1,0 +1,86 @@
+{{- $url := printf "https://%s" .Values.host }}
+{{- $env := dict
+  "HTTP_ADDR" ":8080"
+  "CORS_ORIGINS" $url
+  "PUBLIC_WEB_BASE_URL" $url
+  "COOKIE_SECURE" "true"
+}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "humbleshare.fullname" . }}-api
+  labels:
+    {{- include "humbleshare.labels" (list . "api") | nindent 4 }}
+spec:
+  # Rate limits are counted in memory, and each pod runs its own Steam lookups.
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "humbleshare.selectorLabels" (list . "api") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "humbleshare.labels" (list . "api") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        # The image's nobody user.
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: {{ include "humbleshare.image" (list . "api") | quote }}
+          imagePullPolicy: {{ .Values.api.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            {{- include "humbleshare.env" (merge (deepCopy .Values.api.env) $env) | trim | nindent 12 }}
+          {{- with .Values.api.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            # The API writes DATABASE_CA_CERT to a file here.
+            - name: tmp
+              mountPath: /tmp
+          # It waits for Postgres and applies migrations before it listens,
+          # which it allows itself 2 minutes for.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.api.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir: {}

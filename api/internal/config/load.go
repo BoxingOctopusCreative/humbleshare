@@ -57,6 +57,13 @@ func Load(filesystem afero.Fs, opts *LoadOptions) (Config, error) {
 		return Config{}, err
 	}
 
+	// The CA certificate as an environment variable, for deployments that don't use Infisical.
+	if pem := strings.TrimSpace(os.Getenv("DATABASE_CA_CERT")); pem != "" {
+		if err := materializePGSSLRootCert(pem); err != nil {
+			return Config{}, fmt.Errorf("DATABASE_CA_CERT: %w", err)
+		}
+	}
+
 	cfg := Config{
 		HTTPAddr: mergeString(
 			"HTTP_ADDR",

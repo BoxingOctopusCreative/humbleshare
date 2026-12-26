@@ -77,3 +77,28 @@ url = "postgres://toml/db"
 type ioDiscard struct{}
 
 func (ioDiscard) Write(p []byte) (int, error) { return len(p), nil }
+
+func TestLoad_databaseCACertFromEnv(t *testing.T) {
+	const pem = "-----BEGIN CERTIFICATE-----\ntest\n-----END CERTIFICATE-----"
+	t.Setenv("INFISICAL_UNIVERSAL_AUTH_CLIENT_ID", "")
+	t.Setenv("TMPDIR", t.TempDir())
+	t.Setenv("PGSSLROOTCERT", "")
+	t.Setenv("DATABASE_CA_CERT", pem)
+
+	if _, err := Load(afero.NewMemMapFs(), nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(os.Getenv("PGSSLROOTCERT"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != pem+"\n" {
+		t.Fatalf("CA file = %q", got)
+	}
+
+	t.Setenv("PGSSLROOTCERT", "")
+	t.Setenv("DATABASE_CA_CERT", "not a certificate")
+	if _, err := Load(afero.NewMemMapFs(), nil); err == nil {
+		t.Fatal("want an error for a value that isn't PEM")
+	}
+}
