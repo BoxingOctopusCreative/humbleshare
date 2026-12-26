@@ -57,8 +57,23 @@ jobs:
         working-directory: web
         run: npm ci && npm test
 
+  chart:
+    name: Helm chart
+    needs: [check-skip]
+    if: needs.check-skip.outputs.should_skip != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+
+      - name: Lint and render
+        run: |
+          helm lint --strict deploy/helm/humbleshare
+          helm template humbleshare deploy/helm/humbleshare --set existingSecret=humbleshare-env >/dev/null
+
   release:
-    needs: [unit-tests, check-skip]
+    needs: [unit-tests, chart, check-skip]
     # Ensure it only runs if tests passed AND skip wasn't triggered
     if: |
       needs.check-skip.outputs.should_skip != 'true' &&
@@ -171,3 +186,31 @@ jobs:
             ghcr.io/${{ steps.ns.outputs.owner_lc }}/humbleshare-web:latest
           labels: |
             org.opencontainers.image.version=${{ steps.tag_version.outputs.new_tag }}
+
+      - uses: azure/setup-helm@v4
+        if: steps.tag_version.outputs.new_tag != ''
+
+      # Last, so the images it points to already exist. Flux deploys new charts.
+      - name: Push the Helm chart
+        if: steps.tag_version.outputs.new_tag != ''
+        env:
+          TAG: ${{ steps.tag_version.outputs.new_tag }}
+          CHART: ghcr.io/${{ steps.ns.outputs.owner_lc }}/charts
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          helm package deploy/helm/humbleshare --version "$version" --app-version "$TAG" --destination "$RUNNER_TEMP"
+          echo "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          # GHCR sometimes answers "not found" while tagging a chart it has
+          # just stored, until its storage catches up. Wait and try again.
+          for attempt in 1 2 3 4 5; do
+            if helm push "$RUNNER_TEMP/humbleshare-${version}.tgz" "oci://${CHART}"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 5 ]; then
+              echo "Push attempt ${attempt} failed. Retrying in $((attempt * 10))s." >&2
+              sleep $((attempt * 10))
+            fi
+          done
+          exit 1

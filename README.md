@@ -117,6 +117,18 @@ For **Admin → Import**:
 
 Root `docker-compose.yml` is the Traefik/Infisical production stack (GHCR images on an external `shared-network`). Build and push `humbleshare-api` / `humbleshare-web` via CI; prefer Infisical for secrets (process env remains a valid override).
 
+### Kubernetes
+
+The Helm chart in `deploy/helm/humbleshare` runs the API and the web app behind one Ingress. Each release publishes it with the release's version (v1.4.0 becomes chart 1.4.0):
+
+```bash
+helm upgrade --install humbleshare oci://ghcr.io/boxingoctopuscreative/charts/humbleshare --set existingSecret=humbleshare-env
+```
+
+`humbleshare-env` is a Secret you create, holding the four `INFISICAL_*` bootstrap variables. See `values.yaml` for the other settings. The chart stores nothing itself: data stays in the Postgres database and R2 buckets that Infisical points to.
+
+Flux deploys each published chart to production from `apps/humbleshare` in `BoxingOctopus/boc-eng-infra`.
+
 Dev Traefik mirrors production router names (`humbleshare-api` / `humbleshare-web`) and priorities. Local uses plain HTTP on `:80` and `PathPrefix(/api/v1)` so OAuth callbacks hit Go while the BFF keeps `/api/*`. Production labels still use the broader `PathPrefix(/api)` (TLS + Let's Encrypt on the external Traefik).
 
 ## Design notes

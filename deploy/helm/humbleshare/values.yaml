@@ -1,0 +1,51 @@
+# The site and its API share this host.
+host: humbleshare.com
+
+# Name of an existing Secret whose keys become environment variables in both
+# pods. For Infisical it needs INFISICAL_UNIVERSAL_AUTH_CLIENT_ID,
+# INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET, INFISICAL_PROJECT_ID and
+# INFISICAL_ENVIRONMENT. The API then reads /api and the web app reads /ui.
+# Without Infisical, set DATABASE_URL, AUTH_JWT_SECRET, SUPERADMIN_EMAIL and
+# anything else from .env.example instead.
+existingSecret: ""
+
+infisical:
+  siteUrl: https://app.infisical.com
+
+imagePullSecrets: []
+
+api:
+  image:
+    repository: ghcr.io/boxingoctopuscreative/humbleshare-api
+    # Defaults to the chart's appVersion.
+    tag: ""
+    pullPolicy: IfNotPresent
+  # Extra environment variables. These win over Infisical and existingSecret.
+  env: {}
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+web:
+  image:
+    repository: ghcr.io/boxingoctopuscreative/humbleshare-web
+    tag: ""
+    pullPolicy: IfNotPresent
+  env: {}
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+# With tls on, the certificate is read from the Secret <release name>-tls. Use
+# annotations to have cert-manager fill it.
+ingress:
+  enabled: true
+  className: traefik
+  annotations: {}
+  tls: true
