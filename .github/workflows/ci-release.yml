@@ -1,39 +1,30 @@
 name: CI and release
 
+# Every pull request merged into main is released. Its label picks the
+# version bump: release:major, release:minor or release:patch (the default
+# when there's none), or release:none to skip releasing it.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [patch, minor, major]
+        default: patch
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A release in progress always finishes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  check-skip:
-    runs-on: ubuntu-latest
-    outputs:
-      should_skip: ${{ steps.skip.outputs.should_skip }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Check for CI or INFO commit prefix
-        id: skip
-        run: |
-          COMMIT_MSG=$(git log -1 --pretty=%B)
-          if [[ "$COMMIT_MSG" =~ ^(CI|INFO): ]]; then
-            echo "should_skip=true" >> "$GITHUB_OUTPUT"
-            echo "Commit starts with CI/INFO. Skipping build/release."
-          else
-            echo "should_skip=false" >> "$GITHUB_OUTPUT"
-          fi
-
   unit-tests:
-    needs: [check-skip]
-    if: needs.check-skip.outputs.should_skip != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -59,8 +50,6 @@ jobs:
 
   chart:
     name: Helm chart
-    needs: [check-skip]
-    if: needs.check-skip.outputs.should_skip != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -73,16 +62,13 @@ jobs:
           helm template humbleshare deploy/helm/humbleshare --set existingSecret=humbleshare-env >/dev/null
 
   release:
-    needs: [unit-tests, chart, check-skip]
-    # Ensure it only runs if tests passed AND skip wasn't triggered
-    if: |
-      needs.check-skip.outputs.should_skip != 'true' &&
-      github.ref == 'refs/heads/main' && 
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [unit-tests, chart]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: write
       packages: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -92,16 +78,42 @@ jobs:
         id: ns
         run: echo "owner_lc=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
-      - name: "Bump SemVer tag"
+      - name: Choose the version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          INPUT_BUMP: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = workflow_dispatch ]; then
+            bump="$INPUT_BUMP"
+          else
+            # The pull request this push merged, if any.
+            pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+              --jq '[.[] | select(.merged_at != null and .base.ref == "main")][0] // empty')
+            if [ -z "$pr" ]; then
+              echo "::notice::$GITHUB_SHA wasn't merged from a pull request; not releasing. Run this workflow by hand to release it."
+              exit 0
+            fi
+            bump=$(jq -r '.labels[].name' <<<"$pr" | scripts/release/bump-from-labels.sh)
+          fi
+          if [ "$bump" = none ]; then
+            echo "Labelled release:none, so there's no release." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          latest=$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+          version=$(scripts/release/next-version.sh "$latest" "$bump")
+          echo "semver=${version#v}" >> "$GITHUB_OUTPUT"
+          echo "${latest:-no previous release} to **$version**" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Tag the release
         id: tag_version
+        if: steps.version.outputs.semver != ''
         uses: mathieudutour/github-tag-action@v6.2
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          release_branches: main
-          default_bump: patch
-          # Explicitly mapping CI and INFO to null/none just in case, 
-          # though the job 'if' condition should prevent this step from running anyway.
-          custom_release_rules: "MAJOR:major,MINOR:minor,PATCH:patch,CI:none,INFO:none"
+          custom_tag: ${{ steps.version.outputs.semver }}
 
       - uses: actions/setup-go@v5
         if: steps.tag_version.outputs.new_tag != ''

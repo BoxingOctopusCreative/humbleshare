@@ -131,6 +131,10 @@ Flux deploys each published chart to production from `apps/humbleshare` in `Boxi
 
 Dev Traefik mirrors production router names (`humbleshare-api` / `humbleshare-web`) and priorities. Local uses plain HTTP on `:80` and `PathPrefix(/api/v1)` so OAuth callbacks hit Go while the BFF keeps `/api/*`. Production labels still use the broader `PathPrefix(/api)` (TLS + Let's Encrypt on the external Traefik).
 
+### Releases
+
+Every pull request merged into `main` is released. Its label picks the version bump: `release:major`, `release:minor` or `release:patch` (the default when there's none), or `release:none` to merge without a release. To release by hand, run the "CI and release" workflow on `main` with the bump you want.
+
 ## Design notes
 
 - Claiming is a single conditional `UPDATE … WHERE status = 'available'` (see `ClaimOldestAvailable`). Concurrent losers get **409**.
