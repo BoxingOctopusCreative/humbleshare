@@ -59,7 +59,7 @@ jobs:
       - name: Lint and render
         run: |
           helm lint --strict deploy/helm/humbleshare
-          helm template humbleshare deploy/helm/humbleshare --set existingSecret=humbleshare-env >/dev/null
+          helm template humbleshare deploy/helm/humbleshare --set 'api.envFrom[0].secretRef.name=humbleshare-api' >/dev/null
 
   release:
     needs: [unit-tests, chart]

@@ -3,7 +3,6 @@
   "API_INTERNAL_URL" (printf "http://%s-api" $fullname)
   "PUBLIC_WEB_BASE_URL" (printf "https://%s" .Values.host)
   "COOKIE_SECURE" "true"
-  "INFISICAL_SITE_URL" .Values.infisical.siteUrl
 }}
 apiVersion: apps/v1
 kind: Deployment
@@ -43,10 +42,9 @@ spec:
               containerPort: 3000
           env:
             {{- include "humbleshare.env" (merge (deepCopy .Values.web.env) $env) | trim | nindent 12 }}
-          {{- with .Values.existingSecret }}
+          {{- with .Values.web.envFrom }}
           envFrom:
-            - secretRef:
-                name: {{ . }}
+            {{- toYaml . | nindent 12 }}
           {{- end }}
           securityContext:
             allowPrivilegeEscalation: false

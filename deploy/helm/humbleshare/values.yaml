@@ -1,17 +1,6 @@
 # The site and its API share this host.
 host: humbleshare.com
 
-# Name of an existing Secret whose keys become environment variables in both
-# pods. For Infisical it needs INFISICAL_UNIVERSAL_AUTH_CLIENT_ID,
-# INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET, INFISICAL_PROJECT_ID and
-# INFISICAL_ENVIRONMENT. The API then reads /api and the web app reads /ui.
-# Without Infisical, set DATABASE_URL, AUTH_JWT_SECRET, SUPERADMIN_EMAIL and
-# anything else from .env.example instead.
-existingSecret: ""
-
-infisical:
-  siteUrl: https://app.infisical.com
-
 imagePullSecrets: []
 
 api:
@@ -20,7 +9,11 @@ api:
     # Defaults to the chart's appVersion.
     tag: ""
     pullPolicy: IfNotPresent
-  # Extra environment variables. These win over Infisical and existingSecret.
+  # Secrets and ConfigMaps to read environment variables from, as in a pod's
+  # envFrom. DATABASE_URL, AUTH_JWT_SECRET and SUPERADMIN_EMAIL are required.
+  # .env.example lists the rest.
+  envFrom: []
+  # Extra environment variables. These win over envFrom.
   env: {}
   resources:
     requests:
@@ -34,6 +27,8 @@ web:
     repository: ghcr.io/boxingoctopuscreative/humbleshare-web
     tag: ""
     pullPolicy: IfNotPresent
+  # Only PUBLIC_SENTRY_DSN and the SENTRY_* settings are worth setting here.
+  envFrom: []
   env: {}
   resources:
     requests:

@@ -4,7 +4,6 @@
   "CORS_ORIGINS" $url
   "PUBLIC_WEB_BASE_URL" $url
   "COOKIE_SECURE" "true"
-  "INFISICAL_SITE_URL" .Values.infisical.siteUrl
 }}
 apiVersion: apps/v1
 kind: Deployment
@@ -46,10 +45,9 @@ spec:
               containerPort: 8080
           env:
             {{- include "humbleshare.env" (merge (deepCopy .Values.api.env) $env) | trim | nindent 12 }}
-          {{- with .Values.existingSecret }}
+          {{- with .Values.api.envFrom }}
           envFrom:
-            - secretRef:
-                name: {{ . }}
+            {{- toYaml . | nindent 12 }}
           {{- end }}
           securityContext:
             allowPrivilegeEscalation: false
@@ -58,11 +56,11 @@ spec:
               drop:
                 - ALL
           volumeMounts:
-            # The API writes the Postgres CA certificate from Infisical here.
+            # The API writes DATABASE_CA_CERT to a file here.
             - name: tmp
               mountPath: /tmp
-          # It reads Infisical, waits for Postgres and applies migrations
-          # before it listens, which it allows itself up to 2.5 minutes for.
+          # It waits for Postgres and applies migrations before it listens,
+          # which it allows itself 2 minutes for.
           startupProbe:
             httpGet:
               path: /health

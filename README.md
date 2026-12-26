@@ -78,6 +78,7 @@ Operational knobs such as `HTTP_ADDR` and `CORS_ORIGINS` stay on env/TOML.
 | Variable | Service | Description |
 | --- | --- | --- |
 | `DATABASE_URL` | API | Postgres connection string |
+| `DATABASE_CA_CERT` | API | Optional PEM CA certificate for Postgres; ignored when `PGSSLROOTCERT` is set |
 | `AUTH_JWT_SECRET` | API | Signs 2FA pending / invite approve / OAuth state JWTs |
 | `SUPERADMIN_EMAIL` | API | First superadmin email |
 | `SUPERADMIN_PASSWORD` | API | Optional; creates that account on boot (skips invite) |
@@ -122,10 +123,12 @@ Root `docker-compose.yml` is the Traefik/Infisical production stack (GHCR images
 The Helm chart in `deploy/helm/humbleshare` runs the API and the web app behind one Ingress. Each release publishes it with the release's version (v1.4.0 becomes chart 1.4.0):
 
 ```bash
-helm upgrade --install humbleshare oci://ghcr.io/boxingoctopuscreative/charts/humbleshare --set existingSecret=humbleshare-env
+helm upgrade --install humbleshare oci://ghcr.io/boxingoctopuscreative/charts/humbleshare --set 'api.envFrom[0].secretRef.name=humbleshare-api'
 ```
 
-`humbleshare-env` is a Secret you create, holding the four `INFISICAL_*` bootstrap variables. See `values.yaml` for the other settings. The chart stores nothing itself: data stays in the Postgres database and R2 buckets that Infisical points to.
+`humbleshare-api` is a Secret you create, whose keys are the API's environment variables. See `values.yaml` for the other settings. The chart stores nothing itself: data stays in the Postgres database and R2 buckets that those variables point to.
+
+In production, External Secrets copies the settings from Infisical into Secrets, so the pods don't sign in to Infisical themselves. Restart the pods after changing a value there.
 
 Flux deploys each published chart to production from `apps/humbleshare` in `BoxingOctopus/boc-eng-infra`.
 

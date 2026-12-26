@@ -1,5 +1,5 @@
 Open https://{{ .Values.host }} after the pods are Ready.
-{{- if not .Values.existingSecret }}
+{{- if not .Values.api.envFrom }}
 
-existingSecret isn't set, so the API has no database and won't start.
+api.envFrom is empty, so the API won't start unless api.env sets its database.
 {{- end }}
